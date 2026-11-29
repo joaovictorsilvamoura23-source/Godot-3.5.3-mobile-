@@ -1,0 +1,23 @@
+--- a/editor/editor_settings.cpp	2026-11-29 03:39:48.337869759 +0000
++++ b/editor/editor_settings.cpp	2026-11-29 03:39:48.338974295 +0000
+@@ -1472,7 +1472,19 @@
+ }
+ 
+ float EditorSettings::get_auto_display_scale() const {
+-#if defined(OSX_ENABLED) || defined(ANDROID_ENABLED)
++#if defined(ANDROID_ENABLED)
++	// The native density gives phones a scale of ~2x or more, so the editor "sees" a tiny screen
++	// and dialogs overflow it. Cap the scale so that the shortest side of the screen always has
++	// room for about 500 editor units (a phone in landscape ends up around 1.4x).
++	const int android_screen = OS::get_singleton()->get_current_screen();
++	const Size2 android_size = OS::get_singleton()->get_screen_size(android_screen);
++	const float short_side = MIN(android_size.x, android_size.y);
++	float android_scale = OS::get_singleton()->get_screen_max_scale();
++	if (short_side > 0) {
++		android_scale = MIN(android_scale, short_side / 500.0f);
++	}
++	return CLAMP(android_scale, 0.75f, 2.0f);
++#elif defined(OSX_ENABLED)
+ 	return OS::get_singleton()->get_screen_max_scale();
+ #else
+ 	const int screen = OS::get_singleton()->get_current_screen();
