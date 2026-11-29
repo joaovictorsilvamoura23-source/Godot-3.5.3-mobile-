@@ -1,0 +1,46 @@
+--- a/editor/editor_node.h	2026-11-29 21:04:11.478442457 +0000
++++ b/editor/editor_node.h	2026-11-29 21:04:11.479327415 +0000
+@@ -230,6 +230,7 @@
+ 	PanelContainer *scene_root_parent;
+ 	Control *theme_base;
+ 	Control *gui_base;
++	int last_keyboard_height = 0;
+ 	VBoxContainer *main_vbox;
+ 	OptionButton *video_driver;
+ 
+--- a/editor/editor_node.cpp	2026-11-29 21:04:11.486764329 +0000
++++ b/editor/editor_node.cpp	2026-11-29 21:04:11.487727262 +0000
+@@ -427,6 +427,15 @@
+ void EditorNode::_notification(int p_what) {
+ 	switch (p_what) {
+ 		case NOTIFICATION_PROCESS: {
++			if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++				// Keep the whole editor above the on-screen keyboard, so the code and the symbol bar stay visible.
++				const int keyboard_height = OS::get_singleton()->get_virtual_keyboard_height();
++				if (keyboard_height != last_keyboard_height) {
++					last_keyboard_height = keyboard_height;
++					gui_base->set_margin(MARGIN_BOTTOM, -keyboard_height);
++				}
++			}
++
+ 			if (opening_prev && !confirmation->is_visible()) {
+ 				opening_prev = false;
+ 			}
+--- a/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 21:04:11.495099778 +0000
++++ b/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 21:04:11.496071725 +0000
+@@ -34,7 +34,6 @@
+             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
+             android:launchMode="singleTask"
+             android:screenOrientation="fullUser"
+-            android:windowSoftInputMode="adjustResize"
+             android:exported="true"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+             android:process=":GodotProjectManager">
+@@ -54,7 +53,6 @@
+             android:process=":GodotEditor"
+             android:launchMode="singleTask"
+             android:screenOrientation="fullUser"
+-            android:windowSoftInputMode="adjustResize"
+             android:exported="false"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+             <layout android:defaultHeight="@dimen/editor_default_window_height"
