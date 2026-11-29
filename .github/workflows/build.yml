@@ -1,0 +1,61 @@
+name: Build Godot 3.5.3 Mobile
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: overlay
+
+      - uses: actions/checkout@v4
+        with:
+          repository: godotengine/godot
+          ref: 3.5.3-stable
+          path: godot
+
+      - name: Aplicar patches
+        working-directory: godot
+        run: |
+          for p in ../overlay/*.patch; do
+            echo "Aplicando $p"
+            patch -p1 < "$p"
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - run: pip install scons
+
+      - name: Instalar Android SDK/NDK
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-33" "build-tools;33.0.2" "ndk;23.2.8568313"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK/ndk/23.2.8568313" >> "$GITHUB_ENV"
+
+      - name: Compilar biblioteca nativa (arm64)
+        working-directory: godot
+        run: scons platform=android tools=yes target=release_debug android_arch=arm64v8 -j"$(nproc)"
+
+      - name: Gerar APK do editor
+        working-directory: godot/platform/android/java
+        run: ./gradlew generateGodotEditor
+
+      - run: find godot/bin -name "*.apk" -print
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godot-3.5.3-mobile-editor-apk
+          path: godot/bin/**/*.apk
