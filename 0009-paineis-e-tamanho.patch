@@ -1,0 +1,118 @@
+--- a/editor/editor_settings.cpp	2026-11-29 19:32:23.399865688 +0000
++++ b/editor/editor_settings.cpp	2026-11-29 19:32:23.400844264 +0000
+@@ -359,7 +359,7 @@
+ 	_initial_set("interface/theme/border_size", 1);
+ 	_initial_set("interface/theme/use_graph_node_headers", false);
+ 	hints["interface/theme/border_size"] = PropertyInfo(Variant::INT, "interface/theme/border_size", PROPERTY_HINT_RANGE, "0,2,1", PROPERTY_USAGE_DEFAULT);
+-	_initial_set("interface/theme/additional_spacing", OS::get_singleton()->has_touchscreen_ui_hint() ? 3 : 0); // Bigger touch targets on touchscreens.
++	_initial_set("interface/theme/additional_spacing", 0);
+ 	hints["interface/theme/additional_spacing"] = PropertyInfo(Variant::REAL, "interface/theme/additional_spacing", PROPERTY_HINT_RANGE, "0,5,0.1", PROPERTY_USAGE_DEFAULT);
+ 	_initial_set("interface/theme/custom_theme", "");
+ 	hints["interface/theme/custom_theme"] = PropertyInfo(Variant::STRING, "interface/theme/custom_theme", PROPERTY_HINT_GLOBAL_FILE, "*.res,*.tres,*.theme", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED);
+--- a/scene/gui/split_container.cpp	2026-11-29 19:32:23.408865223 +0000
++++ b/scene/gui/split_container.cpp	2026-11-29 19:32:23.409881875 +0000
+@@ -30,6 +30,8 @@
+ 
+ #include "split_container.h"
+ 
++#include "core/os/os.h"
++
+ #include "label.h"
+ #include "margin_container.h"
+ 
+@@ -183,6 +185,16 @@
+ 			Ref<Texture> tex = get_icon("grabber");
+ 			Size2 size = get_size();
+ 
++			if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++				// Make the divider easy to see and to find with a finger.
++				const Color bar_color(0.55, 0.65, 0.9, 0.25);
++				if (vertical) {
++					draw_rect(Rect2(0, middle_sep, size.x, sep), bar_color);
++				} else {
++					draw_rect(Rect2(middle_sep, 0, sep, size.y), bar_color);
++				}
++			}
++
+ 			if (vertical) {
+ 				draw_texture(tex, Point2i((size.x - tex->get_width()) / 2, middle_sep + (sep - tex->get_height()) / 2));
+ 			} else {
+--- a/editor/editor_node.h	2026-11-29 19:32:23.417551466 +0000
++++ b/editor/editor_node.h	2026-11-29 19:32:23.418594895 +0000
+@@ -465,6 +465,16 @@
+ 
+ 	int current_option;
+ 	void _menu_option(int p_option);
++
++	enum PanelSizeOption {
++		PANEL_LEFT_GROW,
++		PANEL_LEFT_SHRINK,
++		PANEL_RIGHT_GROW,
++		PANEL_RIGHT_SHRINK,
++		PANEL_BOTTOM_GROW,
++		PANEL_BOTTOM_SHRINK,
++	};
++	void _panel_size_menu_pressed(int p_option);
+ 	void _menu_confirm_current();
+ 	void _menu_option_confirm(int p_option, bool p_confirmed);
+ 
+--- a/editor/editor_node.cpp	2026-11-29 19:32:23.425980420 +0000
++++ b/editor/editor_node.cpp	2026-11-29 19:32:23.427010962 +0000
+@@ -5677,8 +5677,34 @@
+ 	_update_dock_slots_visibility();
+ }
+ 
++void EditorNode::_panel_size_menu_pressed(int p_option) {
++	// Resizing panels without having to hit the thin dividers: each tap moves a divider by a fixed step.
++	const int step = 90 * EDSCALE;
++	switch (p_option) {
++		case PANEL_LEFT_GROW: {
++			left_l_hsplit->set_split_offset(left_l_hsplit->get_split_offset() + step);
++		} break;
++		case PANEL_LEFT_SHRINK: {
++			left_l_hsplit->set_split_offset(left_l_hsplit->get_split_offset() - step);
++		} break;
++		case PANEL_RIGHT_GROW: {
++			main_hsplit->set_split_offset(main_hsplit->get_split_offset() - step);
++		} break;
++		case PANEL_RIGHT_SHRINK: {
++			main_hsplit->set_split_offset(main_hsplit->get_split_offset() + step);
++		} break;
++		case PANEL_BOTTOM_GROW: {
++			center_split->set_split_offset(center_split->get_split_offset() - step);
++		} break;
++		case PANEL_BOTTOM_SHRINK: {
++			center_split->set_split_offset(center_split->get_split_offset() + step);
++		} break;
++	}
++}
++
+ void EditorNode::_bind_methods() {
+ 	ClassDB::bind_method("_menu_option", &EditorNode::_menu_option);
++	ClassDB::bind_method("_panel_size_menu_pressed", &EditorNode::_panel_size_menu_pressed);
+ 	ClassDB::bind_method("_tool_menu_option", &EditorNode::_tool_menu_option);
+ 	ClassDB::bind_method("_menu_confirm_current", &EditorNode::_menu_confirm_current);
+ 	ClassDB::bind_method("_dialog_action", &EditorNode::_dialog_action);
+@@ -6676,6 +6702,22 @@
+ 	HBoxContainer *right_menu_hb = memnew(HBoxContainer);
+ 	menu_hb->add_child(right_menu_hb);
+ 
++	if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++		MenuButton *panel_menu = memnew(MenuButton);
++		panel_menu->set_text("Paineis");
++		panel_menu->set_flat(false);
++		panel_menu->set_focus_mode(Control::FOCUS_NONE);
++		PopupMenu *panel_popup = panel_menu->get_popup();
++		panel_popup->add_item("Painel esquerdo: aumentar", PANEL_LEFT_GROW);
++		panel_popup->add_item("Painel esquerdo: diminuir", PANEL_LEFT_SHRINK);
++		panel_popup->add_item("Painel direito: aumentar", PANEL_RIGHT_GROW);
++		panel_popup->add_item("Painel direito: diminuir", PANEL_RIGHT_SHRINK);
++		panel_popup->add_item("Console: aumentar", PANEL_BOTTOM_GROW);
++		panel_popup->add_item("Console: diminuir", PANEL_BOTTOM_SHRINK);
++		panel_popup->connect("id_pressed", this, "_panel_size_menu_pressed");
++		right_menu_hb->add_child(panel_menu);
++	}
++
+ 	// Toggle for video driver
+ 	video_driver = memnew(OptionButton);
+ 	video_driver->set_flat(true);
