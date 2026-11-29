@@ -1,0 +1,27 @@
+--- a/platform/android/java/lib/src/org/godotengine/godot/input/GodotGestureHandler.java	2026-11-29 13:51:37.619802107 +0000
++++ b/platform/android/java/lib/src/org/godotengine/godot/input/GodotGestureHandler.java	2026-11-29 13:51:37.621067142 +0000
+@@ -34,6 +34,7 @@
+ import org.godotengine.godot.GodotView;
+ 
+ import android.view.GestureDetector;
++import android.view.InputDevice;
+ import android.view.MotionEvent;
+ 
+ /**
+@@ -66,7 +67,15 @@
+ 
+ 	@Override
+ 	public void onLongPress(MotionEvent event) {
+-		//Log.i("GodotGesture", "onLongPress");
++		// A long press acts as a right click, so context menus work without a mouse.
++		final float[] pos = new float[] { 0, event.getX(), event.getY() };
++		queueEvent(new Runnable() {
++			@Override
++			public void run() {
++				GodotLib.touch(InputDevice.SOURCE_MOUSE, MotionEvent.ACTION_BUTTON_PRESS, 0, 1, pos, MotionEvent.BUTTON_SECONDARY);
++				GodotLib.touch(InputDevice.SOURCE_MOUSE, MotionEvent.ACTION_BUTTON_RELEASE, 0, 1, pos, 0);
++			}
++		});
+ 	}
+ 
+ 	@Override

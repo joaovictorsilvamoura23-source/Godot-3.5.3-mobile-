@@ -1,0 +1,41 @@
+--- a/editor/editor_themes.cpp	2026-11-29 13:38:15.946157220 +0000
++++ b/editor/editor_themes.cpp	2026-11-29 13:38:15.947731062 +0000
+@@ -34,6 +34,7 @@
+ #include "editor_fonts.h"
+ #include "editor_icons.gen.h"
+ #include "editor_scale.h"
++#include "core/os/os.h"
+ #include "editor_settings.h"
+ 
+ #include "modules/modules_enabled.gen.h" // For svg.
+@@ -1000,8 +1001,17 @@
+ 	theme->set_icon("grabber", "VSplitContainer", theme->get_icon("GuiVsplitter", "EditorIcons"));
+ 	theme->set_icon("grabber", "HSplitContainer", theme->get_icon("GuiHsplitter", "EditorIcons"));
+ 
+-	theme->set_constant("separation", "HSplitContainer", default_margin_size * 2 * EDSCALE);
+-	theme->set_constant("separation", "VSplitContainer", default_margin_size * 2 * EDSCALE);
++	if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++		// Touch: thick dividers that are always visible (there is no mouse hover to reveal them),
++		// so panels (docks, bottom console, etc.) can be resized by dragging with a finger.
++		theme->set_constant("separation", "HSplitContainer", 28 * EDSCALE);
++		theme->set_constant("separation", "VSplitContainer", 28 * EDSCALE);
++		theme->set_constant("autohide", "HSplitContainer", 0);
++		theme->set_constant("autohide", "VSplitContainer", 0);
++	} else {
++		theme->set_constant("separation", "HSplitContainer", default_margin_size * 2 * EDSCALE);
++		theme->set_constant("separation", "VSplitContainer", default_margin_size * 2 * EDSCALE);
++	}
+ 
+ 	// Containers
+ 	theme->set_constant("separation", "BoxContainer", default_margin_size * EDSCALE);
+--- a/editor/editor_node.cpp	2026-11-29 13:38:15.946246522 +0000
++++ b/editor/editor_node.cpp	2026-11-29 13:38:15.947790519 +0000
+@@ -6201,7 +6201,7 @@
+ 	dock_select_rect_over = -1;
+ 	dock_popup_selected = -1;
+ 	for (int i = 0; i < DOCK_SLOT_MAX; i++) {
+-		dock_slot[i]->set_custom_minimum_size(Size2(170, 0) * EDSCALE);
++		dock_slot[i]->set_custom_minimum_size(Size2(OS::get_singleton()->has_touchscreen_ui_hint() ? 110 : 170, 0) * EDSCALE); // Narrower docks are allowed on touch devices.
+ 		dock_slot[i]->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+ 		dock_slot[i]->set_popup(dock_select_popup);
+ 		dock_slot[i]->connect("pre_popup_pressed", this, "_dock_pre_popup", varray(i));

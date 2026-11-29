@@ -1,0 +1,29 @@
+--- a/editor/editor_settings.cpp	2026-11-29 13:51:37.595309197 +0000
++++ b/editor/editor_settings.cpp	2026-11-29 13:51:37.596555306 +0000
+@@ -359,7 +359,7 @@
+ 	_initial_set("interface/theme/border_size", 1);
+ 	_initial_set("interface/theme/use_graph_node_headers", false);
+ 	hints["interface/theme/border_size"] = PropertyInfo(Variant::INT, "interface/theme/border_size", PROPERTY_HINT_RANGE, "0,2,1", PROPERTY_USAGE_DEFAULT);
+-	_initial_set("interface/theme/additional_spacing", 0);
++	_initial_set("interface/theme/additional_spacing", OS::get_singleton()->has_touchscreen_ui_hint() ? 3 : 0); // Bigger touch targets on touchscreens.
+ 	hints["interface/theme/additional_spacing"] = PropertyInfo(Variant::REAL, "interface/theme/additional_spacing", PROPERTY_HINT_RANGE, "0,5,0.1", PROPERTY_USAGE_DEFAULT);
+ 	_initial_set("interface/theme/custom_theme", "");
+ 	hints["interface/theme/custom_theme"] = PropertyInfo(Variant::STRING, "interface/theme/custom_theme", PROPERTY_HINT_GLOBAL_FILE, "*.res,*.tres,*.theme", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_RESTART_IF_CHANGED);
+--- a/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 13:51:37.607242255 +0000
++++ b/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 13:51:37.608514899 +0000
+@@ -34,6 +34,7 @@
+             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
+             android:launchMode="singleTask"
+             android:screenOrientation="fullUser"
++            android:windowSoftInputMode="adjustResize"
+             android:exported="true"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+             android:process=":GodotProjectManager">
+@@ -53,6 +54,7 @@
+             android:process=":GodotEditor"
+             android:launchMode="singleTask"
+             android:screenOrientation="fullUser"
++            android:windowSoftInputMode="adjustResize"
+             android:exported="false"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+             <layout android:defaultHeight="@dimen/editor_default_window_height"

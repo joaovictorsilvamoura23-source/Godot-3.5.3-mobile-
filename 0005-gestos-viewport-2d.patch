@@ -1,0 +1,98 @@
+--- a/editor/plugins/canvas_item_editor_plugin.h	2026-11-29 13:51:37.541583212 +0000
++++ b/editor/plugins/canvas_item_editor_plugin.h	2026-11-29 13:51:37.542607976 +0000
+@@ -262,6 +262,12 @@
+ 	bool show_edit_locks;
+ 	float zoom;
+ 	Point2 view_offset;
++
++	// Touch gestures: two fingers on the screen pan and zoom the view.
++	Map<int, Point2> touch_points;
++	Map<int, uint64_t> touch_times;
++	void _touch_prune();
++	bool _touch_gesture_input(const Ref<InputEvent> &p_event);
+ 	Point2 previous_update_view_offset;
+ 
+ 	bool selected_from_canvas;
+--- a/editor/plugins/canvas_item_editor_plugin.cpp	2026-11-29 13:51:37.557195538 +0000
++++ b/editor/plugins/canvas_item_editor_plugin.cpp	2026-11-29 13:51:37.558756412 +0000
+@@ -2769,7 +2769,80 @@
+ 	return false;
+ }
+ 
++// Only the first finger's release is delivered to the control, so fingers that stopped
++// reporting for a short while are considered lifted.
++void CanvasItemEditor::_touch_prune() {
++	const uint64_t now = OS::get_singleton()->get_ticks_msec();
++	List<int> stale;
++	for (Map<int, uint64_t>::Element *E = touch_times.front(); E; E = E->next()) {
++		if (now - E->get() > 300) {
++			stale.push_back(E->key());
++		}
++	}
++	for (List<int>::Element *E = stale.front(); E; E = E->next()) {
++		touch_times.erase(E->get());
++		touch_points.erase(E->get());
++	}
++}
++
++bool CanvasItemEditor::_touch_gesture_input(const Ref<InputEvent> &p_event) {
++	Ref<InputEventScreenTouch> touch = p_event;
++	if (touch.is_valid()) {
++		if (touch->is_pressed()) {
++			_touch_prune();
++			touch_points[touch->get_index()] = touch->get_position();
++			touch_times[touch->get_index()] = OS::get_singleton()->get_ticks_msec();
++			if (touch_points.size() >= 2) {
++				// A second finger cancels what the first one started (moving nodes, box selection...).
++				drag_type = DRAG_NONE;
++				viewport->update();
++			}
++		} else {
++			touch_points.clear();
++			touch_times.clear();
++		}
++		return true;
++	}
++
++	Ref<InputEventScreenDrag> drag = p_event;
++	if (drag.is_valid()) {
++		_touch_prune();
++		const int idx = drag->get_index();
++		if (touch_points.size() == 2 && touch_points.has(idx)) {
++			Map<int, Point2>::Element *a = touch_points.front();
++			Map<int, Point2>::Element *b = a->next();
++			const Point2 old_center = (a->get() + b->get()) / 2;
++			const float old_dist = a->get().distance_to(b->get());
++			touch_points[idx] = drag->get_position();
++			const Point2 new_center = (a->get() + b->get()) / 2;
++			const float new_dist = a->get().distance_to(b->get());
++			view_offset -= (new_center - old_center) / zoom;
++			if (old_dist > 16) {
++				_zoom_on_position(zoom * new_dist / old_dist, new_center);
++			}
++			update_viewport();
++		} else {
++			touch_points[idx] = drag->get_position();
++		}
++		touch_times[idx] = OS::get_singleton()->get_ticks_msec();
++		return true;
++	}
++
++	// While two fingers are down, ignore the mouse events emulated from the first one.
++	Ref<InputEventMouseButton> emu_button = p_event;
++	Ref<InputEventMouseMotion> emu_motion = p_event;
++	if (touch_points.size() >= 2 && ((emu_button.is_valid() && emu_button->is_pressed()) || emu_motion.is_valid())) {
++		_touch_prune();
++		return touch_points.size() >= 2;
++	}
++	return false;
++}
++
+ void CanvasItemEditor::_gui_input_viewport(const Ref<InputEvent> &p_event) {
++	if (_touch_gesture_input(p_event)) {
++		return;
++	}
++
+ 	bool accepted = false;
+ 
+ 	Ref<InputEventMouseButton> mb = p_event;
