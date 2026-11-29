@@ -1,0 +1,29 @@
+--- a/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 02:05:43.482743217 +0000
++++ b/platform/android/java/editor/src/main/AndroidManifest.xml	2026-11-29 02:05:43.484889361 +0000
+@@ -33,7 +33,7 @@
+             android:name=".GodotProjectManager"
+             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
+             android:launchMode="singleTask"
+-            android:screenOrientation="userLandscape"
++            android:screenOrientation="fullUser"
+             android:exported="true"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+             android:process=":GodotProjectManager">
+@@ -52,7 +52,7 @@
+             android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|density|keyboard|navigation|screenLayout|uiMode"
+             android:process=":GodotEditor"
+             android:launchMode="singleTask"
+-            android:screenOrientation="userLandscape"
++            android:screenOrientation="fullUser"
+             android:exported="false"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+             <layout android:defaultHeight="@dimen/editor_default_window_height"
+@@ -66,7 +66,7 @@
+             android:process=":GodotGame"
+             android:launchMode="singleTask"
+             android:exported="false"
+-            android:screenOrientation="userLandscape"
++            android:screenOrientation="fullUser"
+             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+             <layout android:defaultHeight="@dimen/editor_default_window_height"
+                 android:defaultWidth="@dimen/editor_default_window_width" />

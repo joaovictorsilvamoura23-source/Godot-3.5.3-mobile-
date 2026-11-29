@@ -1,0 +1,129 @@
+--- a/editor/code_editor.h	2026-11-29 02:05:43.481366016 +0000
++++ b/editor/code_editor.h	2026-11-29 02:05:43.483756775 +0000
+@@ -33,9 +33,11 @@
+ 
+ #include "editor/editor_plugin.h"
+ #include "scene/gui/check_box.h"
++#include "scene/gui/button.h"
+ #include "scene/gui/check_button.h"
+ #include "scene/gui/dialogs.h"
+ #include "scene/gui/line_edit.h"
++#include "scene/gui/scroll_container.h"
+ #include "scene/gui/text_edit.h"
+ #include "scene/gui/tool_button.h"
+ #include "scene/main/timer.h"
+@@ -184,6 +186,10 @@
+ 	void _delete_line(int p_line);
+ 	void _toggle_scripts_pressed();
+ 
++	// Touch-friendly symbol bar (only shown on touchscreen devices).
++	void _build_symbol_bar();
++	void _symbol_pressed(const String &p_text, int p_back);
++
+ protected:
+ 	virtual void _load_theme_settings() {}
+ 	virtual void _validate_script() {}
+--- a/editor/code_editor.cpp	2026-11-29 02:05:43.481395911 +0000
++++ b/editor/code_editor.cpp	2026-11-29 02:05:43.483850578 +0000
+@@ -1670,6 +1670,7 @@
+ 	ClassDB::bind_method("_toggle_scripts_pressed", &CodeTextEditor::_toggle_scripts_pressed);
+ 	ClassDB::bind_method("_warning_button_pressed", &CodeTextEditor::_warning_button_pressed);
+ 	ClassDB::bind_method("_warning_label_gui_input", &CodeTextEditor::_warning_label_gui_input);
++	ClassDB::bind_method("_symbol_pressed", &CodeTextEditor::_symbol_pressed);
+ 
+ 	ADD_SIGNAL(MethodInfo("validate_script"));
+ 	ADD_SIGNAL(MethodInfo("load_theme_settings"));
+@@ -1690,6 +1691,82 @@
+ 	toggle_scripts_button->set_tooltip(TTR("Toggle Scripts Panel") + " (" + ED_GET_SHORTCUT("script_editor/toggle_scripts_panel")->get_as_text() + ")");
+ }
+ 
++void CodeTextEditor::_symbol_pressed(const String &p_text, int p_back) {
++	if (p_text == "\t") {
++		// Respect the project's indentation style (tabs or spaces).
++		String indent = text_editor->is_indent_using_spaces() ? String(" ").repeat(text_editor->get_indent_size()) : String("\t");
++		text_editor->insert_text_at_cursor(indent);
++	} else {
++		text_editor->insert_text_at_cursor(p_text);
++		if (p_back > 0) {
++			// Place the cursor between paired symbols, e.g. "(|)".
++			text_editor->cursor_set_column(text_editor->cursor_get_column() - p_back);
++		}
++	}
++}
++
++void CodeTextEditor::_build_symbol_bar() {
++	// A horizontally scrollable row of the symbols that are slow to reach on a phone keyboard.
++	ScrollContainer *scroll = memnew(ScrollContainer);
++	scroll->set_enable_v_scroll(false);
++	scroll->set_h_size_flags(SIZE_EXPAND_FILL);
++	scroll->set_custom_minimum_size(Size2(0, 44 * EDSCALE));
++	add_child(scroll);
++
++	HBoxContainer *row = memnew(HBoxContainer);
++	scroll->add_child(row);
++
++	struct SymbolDef {
++		const char *label;
++		const char *text;
++		int back;
++	};
++	static const SymbolDef symbols[] = {
++		{ "Tab", "\t", 0 },
++		{ "()", "()", 1 },
++		{ "[]", "[]", 1 },
++		{ "{}", "{}", 1 },
++		{ "\"\"", "\"\"", 1 },
++		{ ":", ":", 0 },
++		{ "=", "=", 0 },
++		{ ".", ".", 0 },
++		{ ",", ",", 0 },
++		{ "_", "_", 0 },
++		{ "#", "# ", 0 },
++		{ "$", "$", 0 },
++		{ "+", "+", 0 },
++		{ "-", "-", 0 },
++		{ "*", "*", 0 },
++		{ "/", "/", 0 },
++		{ "<", "<", 0 },
++		{ ">", ">", 0 },
++	};
++
++	for (size_t i = 0; i < sizeof(symbols) / sizeof(symbols[0]); i++) {
++		Button *b = memnew(Button);
++		b->set_text(symbols[i].label);
++		b->set_custom_minimum_size(Size2(44 * EDSCALE, 40 * EDSCALE));
++		// Never steal focus, so the on-screen keyboard stays open while tapping.
++		b->set_focus_mode(Control::FOCUS_NONE);
++		b->connect("pressed", this, "_symbol_pressed", varray(String(symbols[i].text), symbols[i].back));
++		row->add_child(b);
++	}
++
++	Button *undo_btn = memnew(Button);
++	undo_btn->set_text(TTR("Undo"));
++	undo_btn->set_custom_minimum_size(Size2(64 * EDSCALE, 40 * EDSCALE));
++	undo_btn->set_focus_mode(Control::FOCUS_NONE);
++	undo_btn->connect("pressed", text_editor, "undo");
++	row->add_child(undo_btn);
++
++	Button *redo_btn = memnew(Button);
++	redo_btn->set_text(TTR("Redo"));
++	redo_btn->set_custom_minimum_size(Size2(64 * EDSCALE, 40 * EDSCALE));
++	redo_btn->set_focus_mode(Control::FOCUS_NONE);
++	redo_btn->connect("pressed", text_editor, "redo");
++	row->add_child(redo_btn);
++}
++
+ CodeTextEditor::CodeTextEditor() {
+ 	code_complete_func = nullptr;
+ 	ED_SHORTCUT("script_editor/zoom_in", TTR("Zoom In"), KEY_MASK_CMD | KEY_EQUAL);
+@@ -1780,6 +1857,10 @@
+ 	line_and_col_txt->set_tooltip(TTR("Line and column numbers."));
+ 	line_and_col_txt->set_mouse_filter(MOUSE_FILTER_STOP);
+ 
++	if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++		_build_symbol_bar();
++	}
++
+ 	text_editor->connect("gui_input", this, "_text_editor_gui_input");
+ 	text_editor->connect("cursor_changed", this, "_line_col_changed");
+ 	text_editor->connect("text_changed", this, "_text_changed");
