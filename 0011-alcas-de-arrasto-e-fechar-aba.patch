@@ -1,0 +1,192 @@
+--- a/scene/gui/tabs.cpp	2026-11-30 00:29:56.049969611 +0000
++++ b/scene/gui/tabs.cpp	2026-11-30 00:29:56.051478581 +0000
+@@ -30,6 +30,8 @@
+ 
+ #include "tabs.h"
+ 
++#include "core/os/os.h"
++
+ #include "core/message_queue.h"
+ #include "scene/gui/box_container.h"
+ #include "scene/gui/label.h"
+@@ -83,6 +85,11 @@
+ 	return ms;
+ }
+ 
++// Touch screens have no hover and fingers are imprecise, so the tab buttons get a bigger hit area.
++static Rect2 _tab_button_hit_rect(const Rect2 &p_rect) {
++	return OS::get_singleton()->has_touchscreen_ui_hint() ? p_rect.grow(16) : p_rect;
++}
++
+ void Tabs::_gui_input(const Ref<InputEvent> &p_event) {
+ 	Ref<InputEventMouseMotion> mm = p_event;
+ 
+@@ -189,14 +196,16 @@
+ 
+ 			int found = -1;
+ 			for (int i = offset; i <= max_drawn_tab; i++) {
+-				if (tabs[i].rb_rect.has_point(pos)) {
++				if (_tab_button_hit_rect(tabs[i].rb_rect).has_point(pos)) {
+ 					rb_pressing = true;
++					rb_hover = i; // No hover happens before a touch, so remember the button now.
+ 					update();
+ 					return;
+ 				}
+ 
+-				if (tabs[i].cb_rect.has_point(pos) && (cb_displaypolicy == CLOSE_BUTTON_SHOW_ALWAYS || (cb_displaypolicy == CLOSE_BUTTON_SHOW_ACTIVE_ONLY && i == current))) {
++				if (_tab_button_hit_rect(tabs[i].cb_rect).has_point(pos) && (cb_displaypolicy == CLOSE_BUTTON_SHOW_ALWAYS || (cb_displaypolicy == CLOSE_BUTTON_SHOW_ACTIVE_ONLY && i == current))) {
+ 					cb_pressing = true;
++					cb_hover = i; // No hover happens before a touch, so remember the button now.
+ 					update();
+ 					return;
+ 				}
+@@ -500,12 +509,12 @@
+ 		if (rect.has_point(pos)) {
+ 			hover_now = i;
+ 		}
+-		if (tabs[i].rb_rect.has_point(pos)) {
++		if (_tab_button_hit_rect(tabs[i].rb_rect).has_point(pos)) {
+ 			rb_hover = i;
+ 			cb_hover = -1;
+ 			hover_buttons = i;
+ 			break;
+-		} else if (!tabs[i].disabled && tabs[i].cb_rect.has_point(pos)) {
++		} else if (!tabs[i].disabled && _tab_button_hit_rect(tabs[i].cb_rect).has_point(pos)) {
+ 			cb_hover = i;
+ 			rb_hover = -1;
+ 			hover_buttons = i;
+--- a/editor/editor_node.h	2026-11-30 00:29:56.057614204 +0000
++++ b/editor/editor_node.h	2026-11-30 00:29:56.061450014 +0000
+@@ -231,6 +231,14 @@
+ 	Control *theme_base;
+ 	Control *gui_base;
+ 	int last_keyboard_height = 0;
++
++	// Big touch handles over the main dividers (0: left docks, 1: right docks, 2: bottom panel).
++	Control *split_handles[3] = { nullptr, nullptr, nullptr };
++	int split_handle_dragging = -1;
++	Point2 split_handle_drag_from;
++	int split_handle_drag_ofs = 0;
++	void _split_handle_input(const Ref<InputEvent> &p_event, int p_which);
++	void _update_split_handles();
+ 	VBoxContainer *main_vbox;
+ 	OptionButton *video_driver;
+ 
+--- a/editor/editor_node.cpp	2026-11-30 00:29:56.069961204 +0000
++++ b/editor/editor_node.cpp	2026-11-30 00:29:56.071496110 +0000
+@@ -428,6 +428,7 @@
+ 	switch (p_what) {
+ 		case NOTIFICATION_PROCESS: {
+ 			if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++				_update_split_handles();
+ 				// Keep the whole editor above the on-screen keyboard, so the code and the symbol bar stay visible.
+ 				const int keyboard_height = OS::get_singleton()->get_virtual_keyboard_height();
+ 				if (keyboard_height != last_keyboard_height) {
+@@ -5686,6 +5687,72 @@
+ 	_update_dock_slots_visibility();
+ }
+ 
++static SplitContainer *_get_handle_split_helper(EditorNode *p_node, HSplitContainer *p_left, HSplitContainer *p_main, VSplitContainer *p_center, int p_which) {
++	return p_which == 0 ? (SplitContainer *)p_left : p_which == 1 ? (SplitContainer *)p_main : (SplitContainer *)p_center;
++}
++
++void EditorNode::_split_handle_input(const Ref<InputEvent> &p_event, int p_which) {
++	SplitContainer *split = _get_handle_split_helper(this, left_l_hsplit, main_hsplit, center_split, p_which);
++	const bool vertical = p_which == 2;
++
++	Ref<InputEventMouseButton> mb = p_event;
++	if (mb.is_valid() && mb->get_button_index() == BUTTON_LEFT) {
++		if (mb->is_pressed()) {
++			split_handle_dragging = p_which;
++			split_handle_drag_from = mb->get_global_position();
++			split_handle_drag_ofs = split->get_split_offset();
++		} else if (split_handle_dragging == p_which) {
++			split_handle_dragging = -1;
++		}
++	}
++
++	Ref<InputEventMouseMotion> mm = p_event;
++	if (mm.is_valid() && split_handle_dragging == p_which) {
++		const float delta = vertical ? mm->get_global_position().y - split_handle_drag_from.y : mm->get_global_position().x - split_handle_drag_from.x;
++		split->set_split_offset(split_handle_drag_ofs + int(delta));
++	}
++}
++
++void EditorNode::_update_split_handles() {
++	for (int i = 0; i < 3; i++) {
++		Control *handle = split_handles[i];
++		if (!handle) {
++			continue;
++		}
++		SplitContainer *split = _get_handle_split_helper(this, left_l_hsplit, main_hsplit, center_split, i);
++
++		Control *first = nullptr;
++		Control *second = nullptr;
++		for (int j = 0; j < split->get_child_count(); j++) {
++			Control *c = Object::cast_to<Control>(split->get_child(j));
++			if (!c || !c->is_visible() || c->is_set_as_toplevel()) {
++				continue;
++			}
++			if (!first) {
++				first = c;
++			} else if (!second) {
++				second = c;
++			}
++		}
++
++		const bool show = first && second && split->is_visible_in_tree() && split->get_dragger_visibility() == SplitContainer::DRAGGER_VISIBLE;
++		handle->set_visible(show);
++		if (!show) {
++			continue;
++		}
++
++		const Rect2 a = first->get_global_rect();
++		const Rect2 b = second->get_global_rect();
++		Point2 center;
++		if (i == 2) {
++			center = Point2(a.position.x + a.size.x / 2, (a.position.y + a.size.y + b.position.y) / 2);
++		} else {
++			center = Point2((a.position.x + a.size.x + b.position.x) / 2, a.position.y + a.size.y / 2);
++		}
++		handle->set_global_position(center - handle->get_size() / 2);
++	}
++}
++
+ void EditorNode::_panel_size_menu_pressed(int p_option) {
+ 	// Resizing panels without having to hit the thin dividers: each tap moves a divider by a fixed step.
+ 	const int step = 90 * EDSCALE;
+@@ -5714,6 +5781,7 @@
+ void EditorNode::_bind_methods() {
+ 	ClassDB::bind_method("_menu_option", &EditorNode::_menu_option);
+ 	ClassDB::bind_method("_panel_size_menu_pressed", &EditorNode::_panel_size_menu_pressed);
++	ClassDB::bind_method("_split_handle_input", &EditorNode::_split_handle_input);
+ 	ClassDB::bind_method("_tool_menu_option", &EditorNode::_tool_menu_option);
+ 	ClassDB::bind_method("_menu_confirm_current", &EditorNode::_menu_confirm_current);
+ 	ClassDB::bind_method("_dialog_action", &EditorNode::_dialog_action);
+@@ -7262,6 +7330,26 @@
+ 
+ 	String exec = OS::get_singleton()->get_executable_path();
+ 	EditorSettings::get_singleton()->set_project_metadata("editor_metadata", "executable_path", exec); // Save editor executable path for third-party tools
++
++	if (OS::get_singleton()->has_touchscreen_ui_hint()) {
++		// Big drag handles over the main dividers: the dividers themselves are thinner than a fingertip.
++		for (int i = 0; i < 3; i++) {
++			Panel *handle = memnew(Panel);
++			Ref<StyleBoxFlat> handle_style;
++			handle_style.instance();
++			handle_style->set_bg_color(Color(0.45, 0.6, 0.95, 0.55));
++			handle_style->set_border_color(Color(1, 1, 1, 0.7));
++			handle_style->set_border_width_all(2 * EDSCALE);
++			handle_style->set_corner_radius_all(10 * EDSCALE);
++			handle->add_style_override("panel", handle_style);
++			handle->set_mouse_filter(Control::MOUSE_FILTER_STOP);
++			handle->set_size(i == 2 ? Size2(130, 38) * EDSCALE : Size2(38, 130) * EDSCALE);
++			handle->hide();
++			handle->connect("gui_input", this, "_split_handle_input", varray(i));
++			gui_base->add_child(handle);
++			split_handles[i] = handle;
++		}
++	}
+ }
+ 
+ EditorNode::~EditorNode() {
